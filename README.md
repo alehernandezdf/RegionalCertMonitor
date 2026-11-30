@@ -204,6 +204,7 @@ Reglas de la alerta de lentitud (configurables por país en `appsettings.{PAIS}.
 - Se avisa **una sola vez** por ráfaga: al enviar, el contador de esa sonda vuelve a cero y hace falta juntar otras `SlowAlertCount` para el siguiente aviso.
 - El primer tiempo alto abre la ventana. Si se vence sin completar el conteo, el contador se borra y el siguiente tiempo alto abre una ventana nueva (un pico aislado nunca alerta).
 - Los fallos no cuentan para la lentitud: ya tienen su alerta propia.
+- `SlowAlertCount: 1` avisa en **cada** tiempo alto, sin acumular (la ventana deja de importar). Se puede configurar distinto por país.
 - `SlowAlertEnabled: false` la apaga para esa sonda sin tocar código. El contador vive en memoria: al reiniciar el worker empieza de cero.
 
 ```json
