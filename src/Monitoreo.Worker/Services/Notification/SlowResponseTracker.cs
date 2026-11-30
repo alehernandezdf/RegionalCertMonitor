@@ -5,9 +5,9 @@ namespace Monitoreo.Worker.Services.Notification;
 
 /// <summary>
 /// Lleva, por sonda (pais + tipo de certificacion), las certificaciones EXITOSAS que superaron el umbral de tiempo.
-/// Cuando dentro de la ventana se acumulan <c>count</c> muestras, devuelve la alerta y reinicia el contador de esa sonda,
-/// asi que la siguiente alerta necesita otras <c>count</c> muestras nuevas. Las muestras mas viejas que la ventana
-/// se descartan solas: si pasan los minutos sin completar el conteo, el contador vuelve a empezar.
+/// El PRIMER tiempo alto abre una ventana de <c>windowMinutes</c>. Si dentro de esa ventana se llega a <c>count</c>
+/// muestras, devuelve la alerta y el contador de esa sonda vuelve a cero (la siguiente alerta necesita otras <c>count</c>).
+/// Si la ventana se vence sin completar el conteo, se borra todo y el proximo tiempo alto abre una ventana nueva.
 /// Los fallos (ResultStatus=false, incluidos los ceros por timeout) NO cuentan aqui: ya tienen su alerta propia.
 /// </summary>
 public class SlowResponseTracker
@@ -36,8 +36,9 @@ public class SlowResponseTracker
                 _samples[key] = list;
             }
 
-            // Descartar lo que quedo fuera de la ventana (reinicio natural del contador)
-            list.RemoveAll(s => at - s.At > window);
+            // La ventana arranca con el primer tiempo alto. Si ya se vencio sin llegar al conteo, se reinicia desde cero.
+            if (list.Count > 0 && at - list[0].At > window)
+                list.Clear();
 
             if (transactionTimeMs <= thresholdMs)
                 return null;

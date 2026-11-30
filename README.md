@@ -202,7 +202,7 @@ Hay dos alertas distintas por sonda (país + ASMX/NUC/API):
 Reglas de la alerta de lentitud (configurables por país en `appsettings.{PAIS}.json`, default 3 certificaciones > 5000 ms en 3 min):
 
 - Se avisa **una sola vez** por ráfaga: al enviar, el contador de esa sonda vuelve a cero y hace falta juntar otras `SlowAlertCount` para el siguiente aviso.
-- Si pasa la ventana sin completar el conteo, las muestras viejas se descartan solas (un pico aislado nunca alerta).
+- El primer tiempo alto abre la ventana. Si se vence sin completar el conteo, el contador se borra y el siguiente tiempo alto abre una ventana nueva (un pico aislado nunca alerta).
 - Los fallos no cuentan para la lentitud: ya tienen su alerta propia.
 - `SlowAlertEnabled: false` la apaga para esa sonda sin tocar código. El contador vive en memoria: al reiniciar el worker empieza de cero.
 
