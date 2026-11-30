@@ -39,10 +39,20 @@ public class EmailNotificationService : INotificationService
         var result = payload.Result;
         var apiLabel = ApiLabel(result.CertificationType);
         var countryName = CountryName(result.Country);
-        var tituloAccion = result.ResultStatus ? "DEMORA EN CERTIFICACION" : "ERROR EN CERTIFICACION";
-        var titulo = $"🚨 ALERTA {countryName}: {tituloAccion} {apiLabel}";
-        var subject = titulo;
-        var body = BuildHtmlBody(result, apiLabel, countryName, titulo);
+
+        string subject, body;
+        if (payload.SlowAlert is { } slow)
+        {
+            // FEAT::BE-672::2026-11-29::AHL::Alerta de LENTITUD: asunto con la sonda y el tiempo mas alto; cuerpo naranja (no rojo) para distinguirla de la caida
+            subject = $"⚠️ LENTITUD {countryName}: {apiLabel} hasta {slow.MaxMs / 1000.0:0.0} s";
+            body = BuildSlowHtmlBody(result, slow, apiLabel, countryName, subject);
+        }
+        else
+        {
+            var tituloAccion = result.ResultStatus ? "DEMORA EN CERTIFICACION" : "ERROR EN CERTIFICACION";
+            subject = $"🚨 ALERTA {countryName}: {tituloAccion} {apiLabel}";
+            body = BuildHtmlBody(result, apiLabel, countryName, subject);
+        }
 
         using var msg = new MailMessage();
         msg.From = new MailAddress(fromAddress, fromName);
@@ -51,10 +61,14 @@ public class EmailNotificationService : INotificationService
         msg.Subject = subject;
         msg.Body = body;
         msg.IsBodyHtml = true;
-        // FIX::BE-672::2026-09-21::AHL::Alertas como correo de PRIORIDAD ALTA (bandera roja en Outlook/Gmail)
-        msg.Priority = MailPriority.High;
-        msg.Headers.Add("Importance", "High");
-        msg.Headers.Add("X-MSMail-Priority", "High");
+        // FIX::BE-672::2026-09-21::AHL::Alertas de FALLO como correo de PRIORIDAD ALTA (bandera roja en Outlook/Gmail).
+        // Las de lentitud van con prioridad normal: son aviso, no incidente.
+        if (payload.SlowAlert is null)
+        {
+            msg.Priority = MailPriority.High;
+            msg.Headers.Add("Importance", "High");
+            msg.Headers.Add("X-MSMail-Priority", "High");
+        }
 
         using var smtp = new SmtpClient(smtpServer, smtpPort)
         {
@@ -98,6 +112,43 @@ public class EmailNotificationService : INotificationService
             </body></html>
             """;
     }
+
+    // BEGIN-FEAT::BE-672::2026-11-29::AHL::Cuerpo de la alerta de LENTITUD: resumen + tabla con cada tiempo alto de la ventana
+    private static string BuildSlowHtmlBody(MonitoringResult result, SlowResponseAlert slow, string apiLabel, string countryName, string titulo)
+    {
+        var filas = string.Join("", slow.Samples.OrderBy(s => s.At).Select(s =>
+            $"<tr><td style='padding:6px;border-bottom:1px solid #ddd;'>{s.At:yyyy-MM-dd HH:mm:ss zzz}</td>" +
+            $"<td style='padding:6px;border-bottom:1px solid #ddd;text-align:right;'><b>{s.TransactionTimeMs / 1000.0:0.0} s</b> ({s.TransactionTimeMs} ms)</td></tr>"));
+
+        var resumen = $"Se registraron <b>{slow.Samples.Count}</b> certificaciones de más de <b>{slow.ThresholdMs / 1000.0:0.#} s</b> " +
+                      $"en los últimos <b>{slow.WindowMinutes} min</b> ({slow.FirstAt:HH:mm} a {slow.LastAt:HH:mm}). " +
+                      $"Tiempo más alto: <b>{slow.MaxMs / 1000.0:0.0} s</b>. Todas respondieron correctamente: no es una caída, es lentitud.";
+
+        return $"""
+            <html><body style='font-family:Arial,sans-serif;'>
+            <table width='900' bgcolor='#f2f2f2' style='border-collapse:collapse;'>
+              <tr><td align='center' bgcolor='#F7630C' style='color:white;padding:12px;font-size:16px;'><b>{titulo}</b></td></tr>
+              <tr><td style='padding:15px;font-size:14px;'>{resumen}</td></tr>
+              <tr><td style='padding:0 15px 15px 15px;'>
+                <table width='100%' style='border-collapse:collapse;'>
+                  <tr><td style='padding:6px;width:160px;'><b>API:</b></td><td style='padding:6px;'>{apiLabel}</td></tr>
+                  <tr><td style='padding:6px;'><b>País:</b></td><td style='padding:6px;'>{countryName} ({result.Country})</td></tr>
+                  <tr><td style='padding:6px;'><b>Endpoint:</b></td><td style='padding:6px;word-break:break-all;'>{result.Endpoint}</td></tr>
+                  <tr><td style='padding:6px;'><b>Regla:</b></td><td style='padding:6px;'>{slow.Count} certificaciones &gt; {slow.ThresholdMs} ms en {slow.WindowMinutes} min (el contador se reinicia tras cada aviso)</td></tr>
+                </table>
+              </td></tr>
+              <tr><td align='center' bgcolor='#F7630C' style='color:white;padding:8px;font-size:14px;'><b>TIEMPOS REGISTRADOS</b></td></tr>
+              <tr><td style='padding:15px;'>
+                <table width='100%' style='border-collapse:collapse;font-size:13px;'>
+                  <tr><th style='text-align:left;padding:6px;border-bottom:2px solid #F7630C;'>Hora</th><th style='text-align:right;padding:6px;border-bottom:2px solid #F7630C;'>Tiempo</th></tr>
+                  {filas}
+                </table>
+              </td></tr>
+            </table>
+            </body></html>
+            """;
+    }
+    // END-FEAT::BE-672::2026-11-29::AHL::Cuerpo de la alerta de LENTITUD
 
     private static string ApiLabel(CertificationType type) => type switch
     {

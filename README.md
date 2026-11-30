@@ -30,7 +30,7 @@ Cada 60 segundos ejecuta certificaciones de prueba reales contra los endpoints p
 - 📡 Certificaciones de prueba **ASMX** (SOAP), **NUC** (REST) y **API V3** (REST, solo GT)
 - 💾 Persistencia de resultados en PostgreSQL con contadores secuenciales atómicos por país/tipo
 - 📊 Grafana incluido en el stack, con datasource y dashboards auto-provisionados
-- 📧 Alertas por Email (SMTP/Amazon SES) y WhatsApp (Meta Cloud API) **solo cuando hay fallos**
+- 📧 Alertas por Email (SMTP/Amazon SES) y WhatsApp (Meta Cloud API) cuando hay **fallos**, y alerta aparte de **lentitud** (N tiempos altos en una ventana, configurable)
 - 👥 Destinatarios de alertas en base de datos, parametrizables **por país** y por canal, sin redeploy
 - 🧪 Disparador manual de alertas de prueba (`INSERT` en `alert_test_queue`)
 - 🛡️ Sondas independientes: cada certificación abre su propia conexión, con timeout, sin reintentos ni circuit breaker (un fallo de un país nunca bloquea a otro); cooldown anti-spam configurable
@@ -192,7 +192,26 @@ Las bases de numeración NUC son parametrizables por sonda en su appsettings (de
 
 ## 🔔 Alertas y Notificaciones
 
-Solo se alerta cuando una certificación **falla** (error o rechazo); la lentitud se registra pero no alerta.
+Hay dos alertas distintas por sonda (país + ASMX/NUC/API):
+
+| Alerta | Cuándo | Correo | WhatsApp |
+|---|---|---|---|
+| 🚨 **FALLO** | Cada certificación que falla (error, rechazo o cero por timeout) | Asunto `🚨 ALERTA {PAÍS}: ERROR EN CERTIFICACION {API}`, encabezado rojo, prioridad alta | Estado `FALLO` |
+| ⚠️ **LENTITUD** | Cuando una sonda junta `SlowAlertCount` certificaciones **exitosas** con más de `AlertThresholdMs` dentro de `SlowAlertWindowMinutes` | Asunto `⚠️ LENTITUD {PAÍS}: {API} hasta {max} s`, encabezado naranja, prioridad normal, tabla con cada tiempo | Estado `LENTO`, tiempo máximo y resumen de la ventana |
+
+Reglas de la alerta de lentitud (configurables por país en `appsettings.{PAIS}.json`, default 3 certificaciones > 5000 ms en 3 min):
+
+- Se avisa **una sola vez** por ráfaga: al enviar, el contador de esa sonda vuelve a cero y hace falta juntar otras `SlowAlertCount` para el siguiente aviso.
+- Si pasa la ventana sin completar el conteo, las muestras viejas se descartan solas (un pico aislado nunca alerta).
+- Los fallos no cuentan para la lentitud: ya tienen su alerta propia.
+- `SlowAlertEnabled: false` la apaga para esa sonda sin tocar código. El contador vive en memoria: al reiniciar el worker empieza de cero.
+
+```json
+"AlertThresholdMs": 5000,
+"SlowAlertEnabled": true,
+"SlowAlertCount": 3,
+"SlowAlertWindowMinutes": 3,
+```
 
 ### Destinatarios en base de datos (`notification_recipients`)
 

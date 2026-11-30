@@ -8,6 +8,12 @@ public record CountryConfig
     public int MonitoringIntervalSeconds { get; init; } = 300;
     public int AlertThresholdMs { get; init; } = 30000;
 
+    // FEAT::BE-672::2026-11-29::AHL::Alerta de LENTITUD: si hay SlowAlertCount certificaciones exitosas con mas de
+    // AlertThresholdMs dentro de SlowAlertWindowMinutes, se avisa una vez y el contador se reinicia.
+    public bool SlowAlertEnabled { get; init; } = true;
+    public int SlowAlertCount { get; init; } = 3;
+    public int SlowAlertWindowMinutes { get; init; } = 3;
+
     // Endpoints
     public required string AsmxEndpoint { get; init; }
     public required string NucLoginEndpoint { get; init; }

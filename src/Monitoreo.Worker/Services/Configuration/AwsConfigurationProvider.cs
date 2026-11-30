@@ -100,6 +100,10 @@ public class AwsConfigurationProvider : IConfigurationProvider
             Enabled = GetBoolParam("enabled"),
             MonitoringIntervalSeconds = GetIntParam("monitoring-interval", 300),
             AlertThresholdMs = GetIntParam("alert-threshold-ms", 30000),
+            // FEAT::BE-672::2026-11-29::AHL::Alerta de lentitud (contador por ventana)
+            SlowAlertEnabled = !parameters.ContainsKey("slow-alert-enabled") || GetBoolParam("slow-alert-enabled"),
+            SlowAlertCount = GetIntParam("slow-alert-count", 3),
+            SlowAlertWindowMinutes = GetIntParam("slow-alert-window-minutes", 3),
             AsmxEndpoint = GetParam("asmx-endpoint"),
             NucLoginEndpoint = GetParam("nuc-login-endpoint"),
             NucCertEndpoint = GetParam("nuc-cert-endpoint"),
@@ -145,6 +149,10 @@ public class AwsConfigurationProvider : IConfigurationProvider
             Enabled = section.GetValue<bool>("Enabled"),
             MonitoringIntervalSeconds = section.GetValue("MonitoringIntervalSeconds", 300),
             AlertThresholdMs = section.GetValue("AlertThresholdMs", 30000),
+            // FEAT::BE-672::2026-11-29::AHL::Alerta de lentitud (contador por ventana)
+            SlowAlertEnabled = section.GetValue("SlowAlertEnabled", true),
+            SlowAlertCount = section.GetValue("SlowAlertCount", 3),
+            SlowAlertWindowMinutes = section.GetValue("SlowAlertWindowMinutes", 3),
             AsmxEndpoint = section["AsmxEndpoint"] ?? string.Empty,
             NucLoginEndpoint = section["NucLoginEndpoint"] ?? string.Empty,
             NucCertEndpoint = section["NucCertEndpoint"] ?? string.Empty,
