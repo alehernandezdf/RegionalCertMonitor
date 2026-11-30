@@ -199,7 +199,9 @@ Hay dos alertas distintas por sonda (país + ASMX/NUC/API):
 | 🚨 **FALLO** | Cada certificación que falla (error, rechazo o cero por timeout) | Asunto `🚨 ALERTA {PAÍS}: ERROR EN CERTIFICACION {API}`, encabezado rojo, prioridad alta | Estado `FALLO` |
 | ⚠️ **LENTITUD** | Cuando una sonda junta `SlowAlertCount` certificaciones **exitosas** con más de `AlertThresholdMs` dentro de `SlowAlertWindowMinutes` | Asunto `⚠️ LENTITUD {PAÍS}: {API} hasta {max} s`, encabezado naranja, prioridad normal, tabla con cada tiempo | Estado `LENTO`, tiempo máximo y resumen de la ventana |
 
-Reglas de la alerta de lentitud (configurables por país en `appsettings.{PAIS}.json`, default 3 certificaciones > 5000 ms en 3 min):
+La regla de lentitud es **regional** y vive en `appsettings.json` (`Monitoring:SlowAlert`); aplica igual a todas las sondas. Un país solo la cambia si pone su propio valor en `appsettings.{PAIS}.json` (`AlertThresholdMs`, `SlowAlertEnabled`, `SlowAlertCount`, `SlowAlertWindowMinutes`); si no lo pone, toma lo regional.
+
+Reglas (regional actual: 3 certificaciones > 5000 ms en 3 min):
 
 - Se avisa **una sola vez** por ráfaga: al enviar, el contador de esa sonda vuelve a cero y hace falta juntar otras `SlowAlertCount` para el siguiente aviso.
 - El primer tiempo alto abre la ventana. Si se vence sin completar el conteo, el contador se borra y el siguiente tiempo alto abre una ventana nueva (un pico aislado nunca alerta).
@@ -208,10 +210,13 @@ Reglas de la alerta de lentitud (configurables por país en `appsettings.{PAIS}.
 - `SlowAlertEnabled: false` la apaga para esa sonda sin tocar código. El contador vive en memoria: al reiniciar el worker empieza de cero.
 
 ```json
-"AlertThresholdMs": 5000,
-"SlowAlertEnabled": true,
-"SlowAlertCount": 3,
-"SlowAlertWindowMinutes": 3,
+// appsettings.json (regional, manda para todos)
+"Monitoring": {
+  "SlowAlert": { "ThresholdMs": 5000, "Enabled": true, "Count": 3, "WindowMinutes": 3 }
+}
+
+// appsettings.CR.json (anulación opcional solo para CR, ej. avisar cada tiempo alto)
+"SlowAlertCount": 1
 ```
 
 ### Destinatarios en base de datos (`notification_recipients`)
