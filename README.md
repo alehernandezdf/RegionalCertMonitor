@@ -201,7 +201,9 @@ Hay dos alertas distintas por sonda (país + ASMX/NUC/API):
 
 La regla de lentitud es **regional** y vive en `appsettings.json` (`Monitoring:SlowAlert`); aplica igual a todas las sondas. Un país solo la cambia si pone su propio valor en `appsettings.{PAIS}.json` (`AlertThresholdMs`, `SlowAlertEnabled`, `SlowAlertCount`, `SlowAlertWindowMinutes`); si no lo pone, toma lo regional.
 
-Reglas (regional actual: 3 certificaciones > 5000 ms en 3 min):
+Reglas (regional actual: 3 certificaciones > 5000 ms en 20 min):
+
+- La ventana debe cubrir al menos `SlowAlertCount` ciclos de monitoreo (`DefaultMonitoringIntervalSeconds`, 300 s = 5 min). Con 3 muestras y ciclos de 5 min, una ventana menor a 15 min nunca alerta; 20 min deja margen.
 
 - Se avisa **una sola vez** por ráfaga: al enviar, el contador de esa sonda vuelve a cero y hace falta juntar otras `SlowAlertCount` para el siguiente aviso.
 - El primer tiempo alto abre la ventana. Si se vence sin completar el conteo, el contador se borra y el siguiente tiempo alto abre una ventana nueva (un pico aislado nunca alerta).
@@ -212,7 +214,7 @@ Reglas (regional actual: 3 certificaciones > 5000 ms en 3 min):
 ```json
 // appsettings.json (regional, manda para todos)
 "Monitoring": {
-  "SlowAlert": { "ThresholdMs": 5000, "Enabled": true, "Count": 3, "WindowMinutes": 3 }
+  "SlowAlert": { "ThresholdMs": 5000, "Enabled": true, "Count": 3, "WindowMinutes": 20 }
 }
 
 // appsettings.CR.json (anulación opcional solo para CR, ej. avisar cada tiempo alto)
