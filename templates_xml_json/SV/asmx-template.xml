@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <Root>
-    <Version>1</Version>
+    <Version>2</Version>
     <CountryCode>SV</CountryCode>
     <Header>
         <DocType>01</DocType>
@@ -30,11 +30,9 @@
         </Contact>
         <AdditionlInfo>
             <Info Name="NombreComercial" Value="Digifact Servicios S.A"/>
-            <Info Name="TipoEstablecimiento" Value="01"/>
-            <Info Name="CodEstablecimientoMH" Value="M001"/>
             <Info Name="CodEstablecimiento" Value="M001"/>
-            <Info Name="CodPuntoVentaMH" Value="P001"/>
             <Info Name="CodPuntoVenta" Value="P001"/>
+            <Info Name="Distrito" Value="14"/>
         </AdditionlInfo>
         <AddressInfo>
             <Address>direccion de prueba, residencial de prueba</Address>
@@ -54,6 +52,9 @@
         <Contact>
             <PhoneList><Phone>50533652</Phone></PhoneList>
         </Contact>
+        <AdditionlInfo>
+            <Info Name="Distrito" Value="06"/>
+        </AdditionlInfo>
         <AddressInfo>
             <Address>direccion del receptor de prueba</Address>
             <District>15</District>
