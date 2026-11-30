@@ -16,6 +16,8 @@ public class MonitoringOrchestrator : IMonitoringOrchestrator
     private readonly IMetricsPublisher _metricsPublisher;
     private readonly INotificationRecipientsService _recipientsService;
     private readonly ILogger<MonitoringOrchestrator> _logger;
+    // FEAT::BE-672::2026-11-29::AHL::Contador de tiempos altos por sonda (el orquestador es singleton, vive todo el proceso)
+    private readonly SlowResponseTracker _slowTracker = new();
 
     public MonitoringOrchestrator(
         IEnumerable<ICertificationService> certServices,
@@ -112,16 +114,49 @@ public class MonitoringOrchestrator : IMonitoringOrchestrator
             await TryNotifyAsync(config, result, NotificationChannel.WhatsApp, ct);
         }
 
+        // BEGIN-FEAT::BE-672::2026-11-29::AHL::Alerta de LENTITUD (separada de la de fallo).
+        //    Solo certificaciones EXITOSAS que superaron AlertThresholdMs. Cuando una sonda junta
+        //    SlowAlertCount de esas dentro de SlowAlertWindowMinutes, se avisa UNA vez y el contador se reinicia.
+        var slowAlerts = 0;
+        if (config.SlowAlertEnabled)
+        {
+            foreach (var result in results.Where(r => r.ResultStatus))
+            {
+                var slow = _slowTracker.Register(
+                    config.CountryCode, result.CertificationType, result.TransactionTimeMs, result.CreatedAt,
+                    config.AlertThresholdMs, config.SlowAlertCount, config.SlowAlertWindowMinutes);
+
+                if (slow is null)
+                {
+                    if (result.TransactionTimeMs > config.AlertThresholdMs)
+                        _logger.LogWarning("Tiempo alto {Ms} ms (> {Threshold} ms) en {Country}/{CertType}: {Pending}/{Count} en ventana de {Window} min",
+                            result.TransactionTimeMs, config.AlertThresholdMs, config.CountryCode, result.CertificationType,
+                            _slowTracker.PendingCount(config.CountryCode, result.CertificationType), config.SlowAlertCount, config.SlowAlertWindowMinutes);
+                    continue;
+                }
+
+                slowAlerts++;
+                _logger.LogWarning("ALERTA DE LENTITUD {Country}/{CertType}: {Count} certificaciones > {Threshold} ms en {Window} min (max {Max} ms)",
+                    config.CountryCode, result.CertificationType, slow.Count, slow.ThresholdMs, slow.WindowMinutes, slow.MaxMs);
+
+                await TryNotifyAsync(config, result, NotificationChannel.Email, ct, slow);
+                await TryNotifyAsync(config, result, NotificationChannel.WhatsApp, ct, slow);
+            }
+        }
+        // END-FEAT::BE-672::2026-11-29::AHL::Alerta de LENTITUD
+
         _logger.LogInformation(
-            "Ciclo completado para {Country}: {Total} certificaciones, {Alerts} alertas",
-            config.CountryCode, results.Count, alertResults.Count);
+            "Ciclo completado para {Country}: {Total} certificaciones, {Alerts} alertas de fallo, {SlowAlerts} alertas de lentitud",
+            config.CountryCode, results.Count, alertResults.Count, slowAlerts);
     }
 
     private async Task TryNotifyAsync(
-        CountryConfig config, MonitoringResult result, NotificationChannel channel, CancellationToken ct)
+        CountryConfig config, MonitoringResult result, NotificationChannel channel, CancellationToken ct,
+        SlowResponseAlert? slowAlert = null)
     {
-        var gate = await _notificationGate.EvaluateAsync(
-            config.CountryCode, result.CertificationType.ToString(), channel, ct);
+        // La alerta de lentitud usa su propia clave en el gate (cooldown independiente de la de fallo)
+        var gateType = slowAlert is null ? result.CertificationType.ToString() : $"{result.CertificationType}_LENTO";
+        var gate = await _notificationGate.EvaluateAsync(config.CountryCode, gateType, channel, ct);
 
         if (!gate.IsAllowed)
         {
@@ -141,7 +176,7 @@ public class MonitoringOrchestrator : IMonitoringOrchestrator
         }
         // END-FEAT::BE-672::2026-07-20::AHL::Destinatarios desde BD
 
-        var payload = new NotificationPayload(result, notificationType, recipients);
+        var payload = new NotificationPayload(result, notificationType, recipients, slowAlert);
 
         foreach (var notifier in _notifiers)
         {

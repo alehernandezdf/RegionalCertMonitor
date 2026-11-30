@@ -94,12 +94,18 @@ public class AwsConfigurationProvider : IConfigurationProvider
         long GetLongParam(string key, long defaultValue) =>
             parameters.TryGetValue(key, out var val) && long.TryParse(val, out var l) ? l : defaultValue;
 
+        var regional = ReadRegionalSlowAlert();
+
         return new CountryConfig
         {
             CountryCode = countryCode,
             Enabled = GetBoolParam("enabled"),
             MonitoringIntervalSeconds = GetIntParam("monitoring-interval", 300),
-            AlertThresholdMs = GetIntParam("alert-threshold-ms", 30000),
+            // FEAT::BE-672::2026-11-29::AHL::Alerta de lentitud: manda la config REGIONAL (Monitoring:SlowAlert); el pais solo la cambia si trae su propio valor
+            AlertThresholdMs = GetIntParam("alert-threshold-ms", regional.ThresholdMs),
+            SlowAlertEnabled = parameters.ContainsKey("slow-alert-enabled") ? GetBoolParam("slow-alert-enabled") : regional.Enabled,
+            SlowAlertCount = GetIntParam("slow-alert-count", regional.Count),
+            SlowAlertWindowMinutes = GetIntParam("slow-alert-window-minutes", regional.WindowMinutes),
             AsmxEndpoint = GetParam("asmx-endpoint"),
             NucLoginEndpoint = GetParam("nuc-login-endpoint"),
             NucCertEndpoint = GetParam("nuc-cert-endpoint"),
@@ -139,12 +145,18 @@ public class AwsConfigurationProvider : IConfigurationProvider
                 $"No se encontró configuración para {countryCode} en appsettings ni en SSM");
         }
 
+        var regional = ReadRegionalSlowAlert();
+
         var config = new CountryConfig
         {
             CountryCode = section["CountryCode"] ?? countryCode,
             Enabled = section.GetValue<bool>("Enabled"),
             MonitoringIntervalSeconds = section.GetValue("MonitoringIntervalSeconds", 300),
-            AlertThresholdMs = section.GetValue("AlertThresholdMs", 30000),
+            // FEAT::BE-672::2026-11-29::AHL::Alerta de lentitud: manda la config REGIONAL (Monitoring:SlowAlert); el pais solo la cambia si trae su propio valor
+            AlertThresholdMs = section.GetValue("AlertThresholdMs", regional.ThresholdMs),
+            SlowAlertEnabled = section.GetValue("SlowAlertEnabled", regional.Enabled),
+            SlowAlertCount = section.GetValue("SlowAlertCount", regional.Count),
+            SlowAlertWindowMinutes = section.GetValue("SlowAlertWindowMinutes", regional.WindowMinutes),
             AsmxEndpoint = section["AsmxEndpoint"] ?? string.Empty,
             NucLoginEndpoint = section["NucLoginEndpoint"] ?? string.Empty,
             NucCertEndpoint = section["NucCertEndpoint"] ?? string.Empty,
@@ -185,6 +197,18 @@ public class AwsConfigurationProvider : IConfigurationProvider
         ValidateConfig(config);
         return config;
     }
+
+    // BEGIN-FEAT::BE-672::2026-11-29::AHL::Regla regional de lentitud (appsettings.json -> Monitoring:SlowAlert). Es la que aplica a todos los paises salvo anulacion explicita.
+    private (int ThresholdMs, bool Enabled, int Count, int WindowMinutes) ReadRegionalSlowAlert()
+    {
+        var s = _configuration.GetSection("Monitoring:SlowAlert");
+        return (
+            s.GetValue("ThresholdMs", 5000),
+            s.GetValue("Enabled", true),
+            s.GetValue("Count", 3),
+            s.GetValue("WindowMinutes", 3));
+    }
+    // END-FEAT::BE-672::2026-11-29::AHL::Regla regional de lentitud
 
     private void ValidateConfig(CountryConfig config)
     {
