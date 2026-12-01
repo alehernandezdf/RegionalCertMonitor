@@ -54,11 +54,11 @@ public class WhatsAppNotificationService : INotificationService
                 : $"LENTITUD: {slow.Samples.Count} certificaciones de mas de {slow.ThresholdMs / 1000.0:0.#}s en {slow.WindowMinutes} min ({slow.TimesSummary()}). Respondieron OK, no es caida.")
             : result.EventErrorMessage;
 
-        // Plantilla de alerta: pais, servicio|endpoint, estado, tiempo, mensaje. Plantilla de lentitud: pais, servicio|endpoint, tiempo, mensaje.
-        var parameters = useSlowTemplate
+        // Plantilla de alerta: body con pais, servicio|endpoint, estado, tiempo, mensaje.
+        // Plantilla de lentitud: header con "PAIS .COM|.PAIS" (sin emoji: Meta no los admite en variables de encabezado) y body con servicio|endpoint, tiempo, mensaje.
+        var bodyParameters = useSlowTemplate
             ? new object[]
             {
-                new { type = "text", text = pais },
                 new { type = "text", text = ServiceWithEndpoint(result) },
                 new { type = "text", text = tiempo },
                 new { type = "text", text = Sanitize(mensaje) }
@@ -88,10 +88,13 @@ public class WhatsAppNotificationService : INotificationService
                 {
                     name = templateName,
                     language = new { code = "es" },
-                    components = new[]
-                    {
-                        new { type = "body", parameters }
-                    }
+                    components = useSlowTemplate
+                        ? new object[]
+                        {
+                            new { type = "header", parameters = new object[] { new { type = "text", text = SlowHeader(result.Country) } } },
+                            new { type = "body", parameters = bodyParameters }
+                        }
+                        : new object[] { new { type = "body", parameters = bodyParameters } }
                 }
             };
 
@@ -137,6 +140,14 @@ public class WhatsAppNotificationService : INotificationService
         CertificationType.API => "API V3",
         _ => type.ToString()
     };
+
+    // Encabezado de la plantilla de lentitud: "GUATEMALA .COM" / "GUATEMALA .PAIS" (sin emoji, max 60 chars)
+    private static string SlowHeader(string code)
+    {
+        var baseCode = code.EndsWith('2') ? code[..^1] : code;
+        var sonda = code.EndsWith('2') ? ".PAIS" : ".COM";
+        return $"{CountryName(baseCode)} {sonda}";
+    }
 
     private static string CountryName(string code) => code switch
     {
