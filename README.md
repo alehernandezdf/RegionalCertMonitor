@@ -197,7 +197,9 @@ Hay dos alertas distintas por sonda (país + ASMX/NUC/API):
 | Alerta | Cuándo | Correo | WhatsApp |
 |---|---|---|---|
 | 🚨 **FALLO** | Cada certificación que falla (error, rechazo o cero por timeout) | Asunto `🚨 ALERTA {PAÍS}: ERROR EN CERTIFICACION {API}`, encabezado rojo, prioridad alta | Estado `FALLO` |
-| ⚠️ **LENTITUD** | Cuando una sonda junta `SlowAlertCount` certificaciones **exitosas** con más de `AlertThresholdMs` dentro de `SlowAlertWindowMinutes` | Asunto `⚠️ LENTITUD {PAÍS}: {API} hasta {max} s`, encabezado naranja, prioridad normal, tabla con cada tiempo | Estado `LENTO`, tiempo máximo y resumen de la ventana |
+| ⚠️ **LENTITUD** | Cuando una sonda junta `SlowAlertCount` certificaciones **exitosas** con más de `AlertThresholdMs` dentro de `SlowAlertWindowMinutes` | Asunto `⚠️ LENTITUD {PAÍS}: {API} hasta {max} s`, encabezado naranja, prioridad normal, tabla con cada tiempo | Plantilla Meta propia `WhatsApp:SlowTemplateName` (`monitoreo_lentitud_v1`, tono de aviso: encabezado con `PAÍS .COM` o `PAÍS .PAIS`, cuerpo con servicio, tiempo máximo y resumen). Si no está configurada usa la de alerta con estado `LENTO` |
+
+Plantilla `monitoreo_lentitud_v1` registrada en Meta (categoría Utility, idioma `es`): encabezado de texto con 1 variable (`{{1}}` = `GUATEMALA .COM` o `GUATEMALA .PAIS`, sin emoji porque Meta no los admite en variables de encabezado) y cuerpo con 3 variables en este orden: `{{1}}` servicio o API con endpoint, `{{2}}` tiempo más alto, `{{3}}` resumen de la ventana. La de FALLO (`monitoreo_alerta_v2`) sigue con sus 5 variables (país, servicio, estado, tiempo, mensaje).
 
 La regla de lentitud es **regional** y vive en `appsettings.json` (`Monitoring:SlowAlert`); aplica igual a todas las sondas. Un país solo la cambia si pone su propio valor en `appsettings.{PAIS}.json` (`AlertThresholdMs`, `SlowAlertEnabled`, `SlowAlertCount`, `SlowAlertWindowMinutes`); si no lo pone, toma lo regional.
 

@@ -39,12 +39,40 @@ public class WhatsAppNotificationService : INotificationService
         }
 
         var result = payload.Result;
-        // FEAT::BE-672::2026-11-29::AHL::Alerta de LENTITUD con la misma plantilla Meta (fija): estado LENTO, tiempo = el mas alto, mensaje = resumen de la ventana
+        // FEAT::BE-672::2026-12-01::AHL::LENTITUD con plantilla Meta propia (WhatsApp:SlowTemplateName, tono de aviso, 4 params).
+        // Si no esta configurada, cae a la plantilla de alerta (5 params) para no perder el aviso.
+        var slowTemplateName = _configuration["WhatsApp:SlowTemplateName"];
+        var useSlowTemplate = payload.SlowAlert is not null && !string.IsNullOrWhiteSpace(slowTemplateName);
+        if (useSlowTemplate) templateName = slowTemplateName!;
+
+        var pais = $"{CountryFlag(result.Country)} {CountryName(result.Country)}";
         var estado = payload.SlowAlert is null ? (result.ResultStatus ? "OK" : "FALLO") : "LENTO";
         var tiempo = payload.SlowAlert is null ? $"{result.TransactionTimeMs}ms" : $"max {payload.SlowAlert.MaxMs / 1000.0:0.0}s";
         var mensaje = payload.SlowAlert is { } slow
-            ? $"LENTITUD: {slow.Samples.Count} certificaciones de mas de {slow.ThresholdMs / 1000.0:0.#}s en {slow.WindowMinutes} min ({slow.TimesSummary()}). Respondieron OK, no es caida."
+            ? (useSlowTemplate
+                ? $"{slow.Samples.Count} certificaciones de mas de {slow.ThresholdMs / 1000.0:0.#}s en {slow.WindowMinutes} min ({slow.TimesSummary()})"
+                : $"LENTITUD: {slow.Samples.Count} certificaciones de mas de {slow.ThresholdMs / 1000.0:0.#}s en {slow.WindowMinutes} min ({slow.TimesSummary()}). Respondieron OK, no es caida.")
             : result.EventErrorMessage;
+
+        // Plantilla de alerta: body con pais, servicio|endpoint, estado, tiempo, mensaje.
+        // Plantilla de lentitud: header con "PAIS .COM|.PAIS" (sin emoji: Meta no los admite en variables de encabezado) y body con servicio|endpoint, tiempo, mensaje.
+        var bodyParameters = useSlowTemplate
+            ? new object[]
+            {
+                new { type = "text", text = ServiceWithEndpoint(result) },
+                new { type = "text", text = tiempo },
+                new { type = "text", text = Sanitize(mensaje) }
+            }
+            : new object[]
+            {
+                new { type = "text", text = pais },
+                // FIX::BE-672::2026-09-18::AHL::Incluir el endpoint exacto en el parametro de servicio (la plantilla Meta es fija, no admite lineas nuevas sin re-aprobacion)
+                new { type = "text", text = ServiceWithEndpoint(result) },
+                new { type = "text", text = estado },
+                new { type = "text", text = tiempo },
+                new { type = "text", text = Sanitize(mensaje) }
+            };
+
         var client = _httpClientFactory.CreateClient("WhatsAppClient");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var url = $"https://graph.facebook.com/{apiVersion}/{phoneNumberId}/messages";
@@ -60,22 +88,13 @@ public class WhatsAppNotificationService : INotificationService
                 {
                     name = templateName,
                     language = new { code = "es" },
-                    components = new[]
-                    {
-                        new
+                    components = useSlowTemplate
+                        ? new object[]
                         {
-                            type = "body",
-                            parameters = new object[]
-                            {
-                                new { type = "text", text = $"{CountryFlag(result.Country)} {CountryName(result.Country)}" },
-                                // FIX::BE-672::2026-09-18::AHL::Incluir el endpoint exacto en el parametro de servicio (la plantilla Meta es fija, no admite lineas nuevas sin re-aprobacion)
-                                new { type = "text", text = ServiceWithEndpoint(result) },
-                                new { type = "text", text = estado },
-                                new { type = "text", text = tiempo },
-                                new { type = "text", text = Sanitize(mensaje) }
-                            }
+                            new { type = "header", parameters = new object[] { new { type = "text", text = SlowHeader(result.Country) } } },
+                            new { type = "body", parameters = bodyParameters }
                         }
-                    }
+                        : new object[] { new { type = "body", parameters = bodyParameters } }
                 }
             };
 
@@ -121,6 +140,14 @@ public class WhatsAppNotificationService : INotificationService
         CertificationType.API => "API V3",
         _ => type.ToString()
     };
+
+    // Encabezado de la plantilla de lentitud: "GUATEMALA .COM" / "GUATEMALA .PAIS" (sin emoji, max 60 chars)
+    private static string SlowHeader(string code)
+    {
+        var baseCode = code.EndsWith('2') ? code[..^1] : code;
+        var sonda = code.EndsWith('2') ? ".PAIS" : ".COM";
+        return $"{CountryName(baseCode)} {sonda}";
+    }
 
     private static string CountryName(string code) => code switch
     {
