@@ -72,7 +72,6 @@ CREATE TABLE IF NOT EXISTS notification_recipients (
 INSERT INTO notification_recipients (country, channel, destination) VALUES
     ('*', 'email', 'alejandro.hernandez@digifact.com'),
     ('*', 'email', 'juan.giammattei@digifact.com'),
-    ('*', 'email', 'joshua.equite@digifact.com'),
     ('*', 'email', 'julio.cifuentes@digifact.com'),
     ('*', 'email', 'daniel.jimenez@digifact.com'),
     ('*', 'email', 'ramiro.morales@digifact.com'),
@@ -86,7 +85,6 @@ INSERT INTO notification_recipients (country, channel, destination) VALUES
     ('*', 'whatsapp', '50253276129'),
     ('*', 'whatsapp', '50249099817'),
     ('*', 'whatsapp', '50250533652'),
-    ('*', 'whatsapp', '50233487682'),
     ('*', 'whatsapp', '50256320736'),
     ('PA', 'whatsapp', '50763884110')
 ON CONFLICT (country, channel, destination) DO NOTHING;
