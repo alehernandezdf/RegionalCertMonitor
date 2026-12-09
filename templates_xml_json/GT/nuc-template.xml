@@ -39,14 +39,14 @@
     </BranchInfo>
   </Seller>
   <Buyer>
-    <TaxID>938881221</TaxID>
-    <Name>Cliente pruebas</Name>
+    <TaxID>CF</TaxID>
+    <Name>CONSUMIDOR FINAL</Name>
     <AddressInfo>
       <Address>CIUDAD</Address>
       <City>01010</City>
       <District>GUATEMALA</District>
       <State>GUATEMALA</State>
-      <Country>MX</Country>
+      <Country>GT</Country>
     </AddressInfo>
   </Buyer>
   <Items>
